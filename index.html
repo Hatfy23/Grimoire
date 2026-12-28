@@ -338,6 +338,12 @@ html,body{overscroll-behavior-y:none}
 .stk.on{outline:2px dashed #8b2020}
 .stk b{display:none;position:absolute;width:26px;height:26px;border-radius:50%;background:#8b2020;color:#f5e6c8;font:16px/26px sans-serif;text-align:center}
 .stk.on b{display:block}
+.leaf{height:var(--ph,600px);break-inside:avoid;overflow:hidden}
+.leaf svg{display:block;width:100%;height:100%}
+#bd-svg{background:linear-gradient(90deg,var(--parch2),var(--parch) 8%,var(--parch) 92%,var(--parch2));box-shadow:0 8px 30px rgba(0,0,0,.6);border-radius:4px}
+.leaf text,#bd-svg text{font-family:var(--body)}
+.leaf text.hd,#bd-svg text.hd{font-family:var(--medieval)}
+.leaf text.sub,#bd-svg text.sub{font-family:var(--font);letter-spacing:2px}
 </style>
 <meta name="referrer" content="no-referrer">
 </head>
@@ -433,7 +439,7 @@ html,body{overscroll-behavior-y:none}
 <div class="toast" id="toast"></div>
 
 <div id="board">
-  <div class="bd-bar" id="bd-head"><button onclick="closeBoard()">← Index</button><input id="bd-title" placeholder="Title" oninput="bdMeta('title',this.value)"><input id="bd-date" type="date" onchange="bdMeta('date',this.value)"><button onclick="bdDeletePage()">Delete page</button></div>
+  <div class="bd-bar" id="bd-head"><button onclick="closeBoard()">✓ Done</button><input id="bd-title" placeholder="Title" oninput="bdMeta('title',this.value)"><input id="bd-date" type="date" onchange="bdMeta('date',this.value)"><button onclick="bdDeletePage()">Delete page</button></div>
   <div class="bd-bar" id="bd-tools"></div>
   <div class="bd-bar" id="bd-opts"></div>
   <div id="bd-scroll"><svg id="bd-svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
@@ -964,7 +970,7 @@ function newItem(){
   T.fields.forEach(f=>{if(f.default!==undefined)it[f.key]=f.default;});
   itemsOf(book).push(it);
   bookState.view="item";bookState.itemId=it.id;bookState.editMode=true;bookState.page=0;
-  if(book.type==="scrapbook"){it.sheet=true;bookState.editMode=false;markDirty(book.id);}
+  if(book.type==="scrapbook"){it.sheet=true;markDirty(book.id);}
   renderBookView();
 }
 function deleteItem(id){
@@ -989,7 +995,7 @@ function renderBookView(){
   }
   const item=curItem();
   if(!item){if(B){B=null;$("board").classList.remove("show");}bookState.view="toc";renderBookView();return;}
-  if(book.type==="scrapbook"){bookState.editMode=false;openBoard();return;}
+  if(book.type==="scrapbook"&&bookState.editMode){openBoard();return;}
   const del=`deleteItem('${esc(item.id)}')`;
   const back=`<button class="btn-forge btn-ghost" onclick="goToc()">← ${T.store==="chapters"?"ToC":"Index"}</button>`;
   if(bookState.editMode){
@@ -1000,7 +1006,7 @@ function renderBookView(){
   }else{
     bar.style.visibility="visible";sp.classList.toggle("single",narrow());
     renderRead(book,T,item,host);
-    act.innerHTML=`<button class="btn-forge" onclick="stkAdd()">+ Sticker</button><button class="btn-forge" onclick="startEdit()">✎ Edit</button><button class="btn-forge btn-danger" onclick="${del}">Delete</button>${back}`;
+    act.innerHTML=`${book.type==="scrapbook"?"":'<button class="btn-forge" onclick="stkAdd()">+ Sticker</button>'}<button class="btn-forge" onclick="startEdit()">✎ Edit</button><button class="btn-forge btn-danger" onclick="${del}">Delete</button>${back}`;
   }
 }
 
@@ -1157,6 +1163,10 @@ function fieldHtml(f,v){
   return "";
 }
 function renderRead(book,T,item,host){
+  if(book.type==="scrapbook"){
+    host.innerHTML=`<div class="rd-view" id="rd-view"><div class="rd-flow" id="rd-flow">${bdLeaves(item)}</div></div>`;
+    requestAnimationFrame(measure);return;
+  }
   const parts=[];
   if(T.store==="chapters")parts.push(`Chapter ${itemsOf(book).indexOf(item)+1} · ${esc(book.title)}`);
   if(T.date&&item.date)parts.push(esc(fmtDate(item.date,T.dateLong?true:"med")));
@@ -1461,7 +1471,7 @@ const bdMeasure=(()=>{const c=document.createElement("canvas").getContext("2d");
 function bdEl(e,link){
   const x=-e.w/2,y=-e.h/2;let in_="";
   if(e.t==="path")in_=`<polyline points="${e.pts.map(p=>(p[0]+x)+","+(p[1]+y)).join(" ")}" fill="none" stroke="${esc(e.c)}" stroke-width="${e.sw}" stroke-linecap="round" stroke-linejoin="round" opacity="${e.o||1}"/>`;
-  else if(e.t==="text")in_=`<rect x="${x}" y="${y}" width="${e.w}" height="${e.h}" fill="transparent"/>`+bdWrap(e.text,e.mw||920).map((l,i)=>bdT(x+4,y+30+i*40,l,32,esc(e.c),'xml:space="preserve"')).join("");
+  else if(e.t==="text")in_=`<rect x="${x}" y="${y}" width="${e.w}" height="${e.h}" fill="transparent"/>`+bdWrap(e.text,e.mw||920).map((l,i)=>bdT(x+4,y+28+i*40,l,FS,esc(e.c),'xml:space="preserve"')).join("");
   else if(e.t==="img")in_=`<image href="${esc(e.src)}" x="${x}" y="${y}" width="${e.w}" height="${e.h}" preserveAspectRatio="none"/>`;
   else if(e.t==="card"){
     const tx=bdOk(e.src)?x+150:x+16, max=e.x!=null?Math.floor((e.w-(tx-x)-12)/13):24;
@@ -1481,12 +1491,39 @@ function bdPreview(it){
   return `<div class="bd-prev"><svg viewBox="0 ${top} ${BW} ${Math.max(200,bot+20-top)}">${it.board.els.map(e=>bdEl(e,true)).join("")}</svg></div>`;
 }
 
+const TOP=170, PG=1150, FS=24;
+function bdHeader(it){
+  const t=it.title||"Untitled",size=Math.min(46,Math.floor(1700/Math.max(t.length,1)));
+  return `<text class="hd" x="500" y="-85" text-anchor="middle" font-size="${size}" fill="#2a1a08">${esc(t)}</text>`
+    +(it.date?`<text class="sub" x="500" y="-40" text-anchor="middle" font-size="18" fill="#6b4a1c">${esc(String(fmtDate(it.date,true)).toUpperCase())}</text>`:"");
+}
+function bdPrep(it){
+  if(!it.sheet)bdMigrate(it);
+  if(it.board&&it.board.fs!==FS){
+    for(const e of it.board.els)if(e.t==="text"){const l=e.x-e.w*(e.s||1)/2;bdFit(e);e.x=l+e.w*(e.s||1)/2;}
+    it.board.fs=FS;
+  }
+}
+// locked view: the sheet cut into book pages
+function bdLeaves(it){
+  bdPrep(it);
+  const d=it.board||{els:[]},els=d.els||[];
+  const bottom=Math.max(0,...els.map(e=>e.y+e.h*(e.s||1)/2));
+  const n=1+Math.max(0,Math.ceil((bottom-(PG-TOP))/PG)),all=els.map(e=>bdEl(e,true)).join("");
+  let out="";
+  for(let i=0;i<n;i++){
+    const y=i?PG-TOP+(i-1)*PG:-TOP;
+    const bg=d.bg==="lined"||d.bg==="grid"?`<defs><pattern id="pg${i}" width="40" height="40" patternUnits="userSpaceOnUse"><path d="${d.bg==="grid"?"M40 0V40H0":"M0 40H40"}" fill="none" stroke="#c9b37c"/></pattern></defs><rect y="${y}" width="${BW}" height="${PG}" fill="url(#pg${i})"/>`:"";
+    out+=`<div class="leaf"><svg viewBox="0 ${y} ${BW} ${PG}" preserveAspectRatio="xMidYMin meet">${bg}${i?"":bdHeader(it)}${all}</svg></div>`;
+  }
+  return out;
+}
 function openBoard(){
   const it=curItem();if(!it)return;
   if(B&&B.id===it.id){if(!B.drag&&!$("bd-type")){B.els=(it.board?.els||[]).map(e=>({...e}));bdDraw();}return;}
-  if(!it.sheet)bdMigrate(it);
+  bdPrep(it);
   const d=it.board||{},n=(d.els||[]).length;
-  B={id:it.id,els:(d.els||[]).map(e=>({...e})),h:d.h||1400,bg:d.bg||"lined",tool:n?"move":"text",c:"#2a1a08",sw:4,zoom:100,sel:null,undo:[],ruler:null,drag:null};
+  B={id:it.id,els:(d.els||[]).map(e=>({...e})),h:d.h||1400,bg:d.bg||"plain",tool:n?"move":"text",c:"#2a1a08",sw:4,zoom:100,sel:null,undo:[],ruler:null,drag:null};
   $("bd-title").value=it.title||"";$("bd-date").value=it.date||"";
   $("board").classList.add("show");bdUi();bdDraw();$("bd-scroll").scrollTop=0;
 }
@@ -1499,35 +1536,37 @@ function bdMigrate(it){
   const nf=imageList(it.images).length;if(nf)y+=Math.ceil(nf/2)*360+40;
   const old=it.board?.els||[],off=els.length?y:0;
   old.forEach(e=>els.push({...e,y:e.y+off}));
-  it.board={h:Math.max(1400,y+off+600),bg:it.board?.bg||"lined",els};it.sheet=true;
+  it.board={h:Math.max(1400,y+off+600),bg:"plain",els};it.sheet=true;
   if(els.length)markDirty(curBook().id);
   // photo links get their real proportions once loaded
-  els.filter(e=>e.t==="img").forEach(e=>bdSize(e.src).then(([w,h])=>{const t=B&&B.els.find(x=>x.id===e.id);if(t){t.h=t.w*h/w;bdSave();bdDraw();}}).catch(()=>{}));
+  els.filter(e=>e.t==="img").forEach(e=>bdSize(e.src).then(([w,h])=>{const t=it.board.els.find(x=>x.id===e.id);if(!t)return;t.h=t.w*h/w;markDirty(curBook().id);if(B){const u=B.els.find(x=>x.id===e.id);if(u){u.h=t.h;bdDraw();}}else if(curItem()===it)renderBookView();}).catch(()=>{}));
 }
 function closeBoard(){
   $("bd-type")?.blur();$("board").classList.remove("show");B=null;
-  dropIfEmpty();bookState.view="toc";bookState.itemId=null;renderBookView();
+  const it=curItem();
+  if(!it||isEmptyItem(it)){dropIfEmpty();bookState.view="toc";bookState.itemId=null;}
+  bookState.editMode=false;bookState.page=0;renderBookView();
 }
-function bdMeta(k,v){const b=curBook(),it=curItem();if(!it)return;it[k]=v;markDirty(b.id);}
+function bdMeta(k,v){const b=curBook(),it=curItem();if(!it)return;it[k]=v;markDirty(b.id);bdDraw();}
 function bdDeletePage(){const id=B.id;deleteItem(id);if(bookState.view==="toc"){B=null;$("board").classList.remove("show");}}
 function bdClear(){if(!B.els.length||!confirm("Remove everything on this page?"))return;bdSnap();B.els=[];B.sel=null;bdSave();bdDraw();bdUi();}
 function bdWrap(text,mw){
   const out=[];
   for(const para of String(text).split("\n")){
     let l="";
-    for(const w of para.split(" ")){const t=l?l+" "+w:w;if(l&&bdMeasure(t,32)>mw){out.push(l);l=w;}else l=t;}
+    for(const w of para.split(" ")){const t=l?l+" "+w:w;if(l&&bdMeasure(t,FS)>mw){out.push(l);l=w;}else l=t;}
     out.push(l);
   }
   return out;
 }
-function bdFit(o){const L=bdWrap(o.text,o.mw||920);o.w=Math.max(60,...L.map(l=>bdMeasure(l,32)))+10;o.h=L.length*40+4;}
+function bdFit(o){const L=bdWrap(o.text,o.mw||920);o.w=Math.max(60,...L.map(l=>bdMeasure(l,FS)))+10;o.h=L.length*40+4;}
 // type straight onto the sheet
 function bdType(p,e){
   const k=$("bd-svg").clientWidth/BW,s=e?e.s||1:1;
   const left=e?e.x-e.w*s/2:Math.min(Math.max(10,p[0]),BW-250),top=e?e.y-e.h*s/2:Math.floor(p[1]/40)*40+6;
   const mw=e?e.mw||920:BW-left-20;
   const ta=document.createElement("textarea");ta.id="bd-type";ta.value=e?e.text:"";
-  Object.assign(ta.style,{left:$("bd-svg").offsetLeft+left*k+"px",top:$("bd-svg").offsetTop+top*k+"px",width:(mw+12)*k*s+"px",fontSize:32*k*s+"px",lineHeight:40*k*s+"px",color:e?e.c:B.c});
+  Object.assign(ta.style,{left:$("bd-svg").offsetLeft+left*k+"px",top:$("bd-svg").offsetTop+(top+TOP)*k+"px",width:(mw+12)*k*s+"px",fontSize:FS*k*s+"px",lineHeight:40*k*s+"px",color:e?e.c:B.c});
   const grow=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+4+"px";};
   ta.oninput=grow;
   ta.onblur=()=>{
@@ -1544,7 +1583,7 @@ function bdType(p,e){
 function bdSave(){
   const book=curBook(),it=curItem();if(!B||!book||!it)return;
   for(const e of B.els)B.h=Math.max(B.h,Math.ceil(e.y+e.h*(e.s||1)/2+500));
-  it.board={h:B.h,bg:B.bg,els:B.els};
+  it.board={h:B.h,bg:B.bg,fs:FS,els:B.els};
   if(B.els.length)delete it._new;
   markDirty(book.id);
 }
@@ -1558,7 +1597,7 @@ function bdSet(k,v){
 }
 const bdSel=()=>B.els.find(e=>e.id===B.sel);
 function bdTool(t){B.tool=t;if(t!=="move")B.sel=null;bdDraw();bdUi();}
-function bdRuler(){B.ruler=B.ruler?null:{x:BW/2,y:($("bd-scroll").scrollTop+220)*BW/$("bd-svg").clientWidth,r:0};if(B.ruler&&B.tool==="move")B.tool="pen";bdDraw();bdUi();}
+function bdRuler(){B.ruler=B.ruler?null:{x:BW/2,y:($("bd-scroll").scrollTop+220)*BW/$("bd-svg").clientWidth-TOP,r:0};if(B.ruler&&B.tool==="move")B.tool="pen";bdDraw();bdUi();}
 function bdAct(a){
   const e=bdSel();if(!e)return;bdSnap();const i=B.els.indexOf(e);
   if(a==="del"){B.els.splice(i,1);B.sel=null;}
@@ -1582,9 +1621,11 @@ function bdUi(){
 }
 function bdDraw(){
   const svg=$("bd-svg");
-  svg.setAttribute("viewBox",`0 0 ${BW} ${B.h}`);svg.style.width=B.zoom+"%";svg.style.maxWidth=(B.zoom*9)+"px";
+  svg.setAttribute("viewBox",`0 ${-TOP} ${BW} ${B.h+TOP}`);svg.style.width=B.zoom+"%";svg.style.maxWidth=(B.zoom*9)+"px";
   const line='fill="none" stroke="#c9b37c" stroke-width="1"';
-  let h=B.bg==="plain"?"":`<defs><pattern id="bd-bg" width="40" height="40" patternUnits="userSpaceOnUse"><path d="${B.bg==="grid"?"M40 0V40H0":"M0 40H40"}" ${line}/></pattern></defs><rect width="${BW}" height="${B.h}" fill="url(#bd-bg)"/>`;
+  let h=B.bg==="plain"?"":`<defs><pattern id="bd-bg" width="40" height="40" patternUnits="userSpaceOnUse"><path d="${B.bg==="grid"?"M40 0V40H0":"M0 40H40"}" ${line}/></pattern></defs><rect y="${-TOP}" width="${BW}" height="${B.h+TOP}" fill="url(#bd-bg)"/>`;
+  h+=bdHeader(curItem()||{});
+  for(let y=PG-TOP;y<B.h;y+=PG)h+=`<line x1="20" x2="980" y1="${y}" y2="${y}" stroke="#8b2020" stroke-dasharray="6 10" opacity=".5"/>`+bdT(880,y-8,"page break",18,"#8b2020");
   h+=B.els.map(e=>bdEl(e)).join("");
   const e=bdSel();
   if(e){
@@ -1600,7 +1641,7 @@ function bdDraw(){
 }
 
 // ── pointer ──
-function bdPt(ev){const r=$("bd-svg").getBoundingClientRect();return [(ev.clientX-r.left)*BW/r.width,(ev.clientY-r.top)*BW/r.width];}
+function bdPt(ev){const r=$("bd-svg").getBoundingClientRect();return [(ev.clientX-r.left)*BW/r.width,(ev.clientY-r.top)*BW/r.width-TOP];}
 const bdAng=(a,p)=>Math.atan2(p[1]-a.y,p[0]-a.x)*180/Math.PI;
 const bdStick=a=>{const n=Math.round(a/15)*15;return Math.abs(a-n)<3?n:a;};
 function bdErase(ev){
@@ -1672,7 +1713,7 @@ function bdUp(){
 // ── adding things ──
 function bdPlace(e){
   const svg=$("bd-svg"),sc=$("bd-scroll");
-  const y=(sc.scrollTop+sc.clientHeight/2)*BW/svg.clientWidth;
+  const y=(sc.scrollTop+sc.clientHeight/2)*BW/svg.clientWidth-TOP;
   bdSnap();const n={id:bdId(),x:BW/2,y:Math.min(y,B.h-100),r:0,s:1,...e};
   B.els.push(n);B.sel=n.id;B.tool="move";bdSave();bdDraw();bdUi();
 }
