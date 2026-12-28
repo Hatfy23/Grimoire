@@ -312,7 +312,34 @@ html,body{overscroll-behavior-y:none}
   .nar-only{display:block}
   .page-num{min-width:100px}
 }
+
+/* ── BOARD ── */
+#board{position:fixed;inset:0;z-index:900;background:var(--bg);display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+#board.show{display:flex}
+.bd-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--b2)}
+.bd-bar button,.bd-bar select{background:var(--p2);color:var(--text);border:1px solid var(--b1);border-radius:var(--r);padding:5px 9px;font:14px var(--body);cursor:pointer}
+.bd-bar button.on{border-color:var(--gold);color:var(--g2);background:var(--p3)}
+.bd-bar input[type=color]{width:34px;height:30px;border:0;background:none}
+.bd-bar input[type=range]{width:80px}
+#bd-scroll{flex:1;overflow:auto;padding:10px}
+#bd-svg{display:block;margin:0 auto;background:var(--parch);touch-action:none;user-select:none;-webkit-user-select:none}
+.bd-prev{break-inside:avoid;margin:10px 0;border:1px solid var(--parch3);background:var(--parch)}
+.bd-prev svg{display:block;width:100%;height:auto;max-height:calc(var(--ph,600px) - 40px)}
+#bd-modal{z-index:950}
+#bd-modal input,#bd-modal textarea{width:100%;margin-bottom:8px;padding:7px;background:var(--p2);color:var(--text);border:1px solid var(--b1);border-radius:var(--r);font:15px var(--body)}
+#bd-modal label{display:block;text-align:left;font-size:13px;color:var(--t2)}
+#bd-head input{background:var(--p2);color:var(--g2);border:1px solid var(--b1);border-radius:var(--r);padding:5px 8px;font:15px var(--body)}
+#bd-title{flex:1;min-width:120px}
+#bd-scroll{position:relative}
+#bd-type{position:absolute;background:rgba(255,255,255,.35);border:1px dashed #8b2020;outline:none;resize:none;overflow:hidden;padding:0 0 0 2px;font-family:'Crimson Text',serif}
+.rd-flow{position:relative}
+.stk{position:absolute;z-index:5;touch-action:none;cursor:grab;user-select:none}
+.stk img{display:block;width:100%;pointer-events:none}
+.stk.on{outline:2px dashed #8b2020}
+.stk b{display:none;position:absolute;width:26px;height:26px;border-radius:50%;background:#8b2020;color:#f5e6c8;font:16px/26px sans-serif;text-align:center}
+.stk.on b{display:block}
 </style>
+<meta name="referrer" content="no-referrer">
 </head>
 <body>
 
@@ -405,6 +432,16 @@ html,body{overscroll-behavior-y:none}
 
 <div class="toast" id="toast"></div>
 
+<div id="board">
+  <div class="bd-bar" id="bd-head"><button onclick="closeBoard()">← Index</button><input id="bd-title" placeholder="Title" oninput="bdMeta('title',this.value)"><input id="bd-date" type="date" onchange="bdMeta('date',this.value)"><button onclick="bdDeletePage()">Delete page</button></div>
+  <div class="bd-bar" id="bd-tools"></div>
+  <div class="bd-bar" id="bd-opts"></div>
+  <div id="bd-scroll"><svg id="bd-svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+</div>
+<div class="modal-back" id="bd-modal"><div class="modal-box"><div class="modal-title" id="bd-mt"></div><div id="bd-mf"></div>
+  <div class="modal-btns"><button class="btn-forge btn-ghost" onclick="bdModalClose()">Cancel</button><button class="btn-forge" id="bd-ok">Add</button></div></div></div>
+<input type="file" id="bd-file" accept="image/*" style="display:none">
+
 <script>
 // ═══════════════════════════════════════════
 //  CONFIG — Supabase
@@ -450,7 +487,7 @@ function cacheLocal(){
     localStorage.setItem(LS_CACHE,JSON.stringify(books));
     localStorage.setItem(LS_PENDING,JSON.stringify({dirty:[...dirty],removed:[...removed]}));
     localStorage.setItem(LS_META,JSON.stringify(meta));
-  }catch(e){}
+  }catch(e){toast("Device storage full: keep online until it syncs, and export a backup.");}
 }
 function loadLocal(){
   try{
@@ -752,7 +789,7 @@ const TYPES={
       {key:"rating",label:"Rating",kind:"rating",meta:true},
       {key:"favorite",label:"Favorite quote or moment",kind:"md",rows:3}]},
   scrapbook:{label:"Scrapbook",icon:"🖼",unit:"page",units:"pages",store:"entries",date:true,index:"flat",sort:"date",minH:130,
-    blurb:"Pages of photos with captions and a note. Images by link (Google Drive share links work).",
+    blurb:"A free notebook: draw, write, place images and product cards wherever you like.",
     newLabel:"+ New Page",ph:"A note for this page...",empty:"No pages yet.",indexTitle:"Pages",
     order:["images","content"],
     fields:[{key:"images",label:"Images — one per line:  link | caption",kind:"images",rows:4,ph:"https://drive.google.com/file/d/.../view | Summer 2026"}]},
@@ -814,7 +851,7 @@ function imgUrl(u){const m=u.match(/drive\.google\.com\/file\/d\/([\w-]+)/)||u.m
 function imagesHtml(raw){
   return imageList(raw).map((x,i)=>`<figure class="pola ${i%2?"r":"l"}"><img src="${esc(imgUrl(x.u))}" referrerpolicy="no-referrer" alt="${esc(x.c)}" onerror="this.outerHTML='<div class=img-fail>image unavailable</div>'">${x.c?`<figcaption>${esc(x.c)}</figcaption>`:""}</figure>`).join("");
 }
-function firstThumb(it){const l=imageList(it.images)[0];return l?`<img class="ix-thumb" src="${esc(imgUrl(l.u))}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`:"";}
+function firstThumb(it){const m=it.sheet&&(it.board?.els||[]).find(e=>(e.t==="img"||e.t==="card")&&e.src);const l=it.sheet?(m?{u:m.src}:null):imageList(it.images)[0];return l?`<img class="ix-thumb" src="${esc(imgUrl(l.u))}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`:"";}
 function metaParts(T,it,link,skipKey){
   const out=[];
   for(const f of T.fields){
@@ -832,9 +869,9 @@ function metaParts(T,it,link,skipKey){
   }
   return out;
 }
-function searchText(T,it){return [it.title,it.content,...T.fields.map(f=>{const v=it[f.key];return Array.isArray(v)?v.join(" "):v;})].filter(Boolean).join(" ").toLowerCase();}
+function searchText(T,it){return [it.title,it.content,...((it.board&&it.board.els)||[]).map(e=>e.text||e.name||""),...T.fields.map(f=>{const v=it[f.key];return Array.isArray(v)?v.join(" "):v;})].filter(Boolean).join(" ").toLowerCase();}
 function isEmptyItem(T,it){
-  if((it.title||"").trim()||(it.content||"").trim())return false;
+  if((it.title||"").trim()||(it.content||"").trim()||bdHas(it)||it.stickers?.length)return false;
   return T.fields.every(f=>{const v=it[f.key];if(v===undefined||v===null||v===""||v===0)return true;if(Array.isArray(v))return !v.length;return f.default!==undefined&&v===f.default;});
 }
 function dropIfEmpty(){
@@ -927,6 +964,7 @@ function newItem(){
   T.fields.forEach(f=>{if(f.default!==undefined)it[f.key]=f.default;});
   itemsOf(book).push(it);
   bookState.view="item";bookState.itemId=it.id;bookState.editMode=true;bookState.page=0;
+  if(book.type==="scrapbook"){it.sheet=true;bookState.editMode=false;markDirty(book.id);}
   renderBookView();
 }
 function deleteItem(id){
@@ -950,7 +988,8 @@ function renderBookView(){
     renderToc(book,T,host,act);updateTurnUi();return;
   }
   const item=curItem();
-  if(!item){bookState.view="toc";renderBookView();return;}
+  if(!item){if(B){B=null;$("board").classList.remove("show");}bookState.view="toc";renderBookView();return;}
+  if(book.type==="scrapbook"){bookState.editMode=false;openBoard();return;}
   const del=`deleteItem('${esc(item.id)}')`;
   const back=`<button class="btn-forge btn-ghost" onclick="goToc()">← ${T.store==="chapters"?"ToC":"Index"}</button>`;
   if(bookState.editMode){
@@ -961,7 +1000,7 @@ function renderBookView(){
   }else{
     bar.style.visibility="visible";sp.classList.toggle("single",narrow());
     renderRead(book,T,item,host);
-    act.innerHTML=`<button class="btn-forge" onclick="startEdit()">✎ Edit</button><button class="btn-forge btn-danger" onclick="${del}">Delete</button>${back}`;
+    act.innerHTML=`<button class="btn-forge" onclick="stkAdd()">+ Sticker</button><button class="btn-forge" onclick="startEdit()">✎ Edit</button><button class="btn-forge btn-danger" onclick="${del}">Delete</button>${back}`;
   }
 }
 
@@ -1059,8 +1098,8 @@ function idxLine(book,T,it,num){
     const s=taskStats(it.content);
     if(s.total){bits.push(`${s.done}/${s.total}`);extra=`<div class="prog"><i style="width:${Math.round(100*s.done/s.total)}%"></i></div>`;}
   }
-  if(book.type==="scrapbook"){const n=imageList(it.images).length;if(n)bits.push(n+(n===1?" photo":" photos"));}
-  const prev=esc(plain(String(it.content||"").slice(0,90)).slice(0,60))||"(empty)";
+  if(book.type==="scrapbook"){const n=it.sheet?(it.board?.els||[]).filter(e=>e.t==="img").length:imageList(it.images).length;if(n)bits.push(n+(n===1?" photo":" photos"));}
+  const prev=esc(plain(String((it.sheet?(it.board?.els||[]).filter(e=>e.t==="text").map(e=>e.text).join(" "):it.content)||"").slice(0,90)).slice(0,60))||"(empty)";
   return `<div class="ix" onclick="openItem('${esc(it.id)}')">${book.type==="scrapbook"?firstThumb(it):""}<div class="chapter-num">${bits.join(" · ")||"&nbsp;"}</div><div class="chapter-title">${esc(itemTitle(T,it))}</div>${extra}<div class="chapter-preview">${prev}</div></div>`;
 }
 function indexHtml(book,T){
@@ -1142,7 +1181,7 @@ function renderRead(book,T,item,host){
   const rm=()=>{clearTimeout(imgT);imgT=setTimeout(()=>{if(!animating&&$("rd-view"))measure();},80);};
   host.querySelectorAll("img").forEach(i=>{if(!i.complete){i.addEventListener("load",rm);i.addEventListener("error",rm);}});
   requestAnimationFrame(()=>{
-    measure();
+    measure();stkDraw();
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(!animating&&$("rd-view"))measure();});
   });
 }
@@ -1159,6 +1198,7 @@ function measure(){
   const total=Math.max(1,Math.round((view.scrollWidth+gap)/(colW+gap)));
   flowInfo={view,flow,gap,vw,colW,c,ph:view.clientHeight,total,spreads:Math.max(1,Math.ceil(total/c)),stride:vw+gap};
   bookState.page=Math.min(Math.max(0,bookState.page||0),flowInfo.spreads-1);
+  setTimeout(stkDraw,0);
   flow.style.transition="none";
   flow.style.transform=`translateX(${-bookState.page*flowInfo.stride}px)`;
   updateTurnUi();
@@ -1357,6 +1397,7 @@ function convertBook(b,newType){
     const out=src.map(it=>{
       const o={id:it.id,title:it.title||(newT.store==="chapters"?itemTitle(oldT,it):""),content:oldT.store==="chapters"?(it.content||""):foldFields(oldT,it)};
       if(newT.date)o.date=it.date||today();
+      for(const k of ["board","sheet","stickers"])if(it[k])o[k]=it[k];
       return o;
     });
     b[oldT.store]=[];b[newT.store]=out;
@@ -1404,6 +1445,351 @@ function importBooks(input){
   };
   r.readAsText(f);
 }
+
+// ═══════════════════════════════════════════
+//  BOARD — free canvas (draw, write, images, products, ruler)
+//  item.board = {h, bg, els:[{id,t,x,y,w,h,s,r,...}]}   x,y = centre
+// ═══════════════════════════════════════════
+const BW=1000;
+let B=null, bdSeq=0;
+const bdOk=u=>/^(https?:\/\/|data:image\/)/i.test(u||"");
+const bdId=()=>"k"+Date.now().toString(36)+(bdSeq++);
+const bdHas=it=>!!(it&&it.board&&it.board.els&&it.board.els.length);
+const bdT=(x,y,txt,size,c,more="")=>`<text x="${x}" y="${y}" font-size="${size}" fill="${c}" font-family="Crimson Text,serif" ${more}>${esc(txt)}</text>`;
+const bdMeasure=(()=>{const c=document.createElement("canvas").getContext("2d");return (t,size)=>{c.font=size+"px 'Crimson Text',serif";return c.measureText(t).width;};})();
+
+function bdEl(e,link){
+  const x=-e.w/2,y=-e.h/2;let in_="";
+  if(e.t==="path")in_=`<polyline points="${e.pts.map(p=>(p[0]+x)+","+(p[1]+y)).join(" ")}" fill="none" stroke="${esc(e.c)}" stroke-width="${e.sw}" stroke-linecap="round" stroke-linejoin="round" opacity="${e.o||1}"/>`;
+  else if(e.t==="text")in_=`<rect x="${x}" y="${y}" width="${e.w}" height="${e.h}" fill="transparent"/>`+bdWrap(e.text,e.mw||920).map((l,i)=>bdT(x+4,y+30+i*40,l,32,esc(e.c),'xml:space="preserve"')).join("");
+  else if(e.t==="img")in_=`<image href="${esc(e.src)}" x="${x}" y="${y}" width="${e.w}" height="${e.h}" preserveAspectRatio="none"/>`;
+  else if(e.t==="card"){
+    const tx=bdOk(e.src)?x+150:x+16, max=e.x!=null?Math.floor((e.w-(tx-x)-12)/13):24;
+    const name=String(e.name||"Item");
+    let go=bdOk(e.link)?bdT(tx,y+128,"Open product ↗",25,"#204080",'text-decoration="underline"'):"";
+    if(go&&link)go=`<a href="${esc(e.link)}" target="_blank" rel="noopener">${go}</a>`;
+    in_=`<rect x="${x}" y="${y}" width="${e.w}" height="${e.h}" rx="8" fill="#fbf3df" stroke="#7a5e28" stroke-width="2"/>`
+      +(bdOk(e.src)?`<image href="${esc(e.src)}" x="${x+10}" y="${y+10}" width="130" height="130"/>`:"")
+      +bdT(tx,y+42,name.length>max?name.slice(0,max-1)+"…":name,28,"#2a1a08")+bdT(tx,y+86,e.price?"R$ "+e.price:"",32,"#205020",'font-weight="bold"')+go;
+  }
+  return `<g data-id="${e.id}" transform="translate(${e.x} ${e.y}) rotate(${e.r||0}) scale(${e.s||1})">${in_}</g>`;
+}
+function bdPreview(it){
+  let top=1e9,bot=0;
+  for(const e of it.board.els){const r=Math.hypot(e.w,e.h)*(e.s||1)/2,a=(e.r||0)*Math.PI/180,hh=Math.min(r,(Math.abs(e.w*Math.sin(a))+Math.abs(e.h*Math.cos(a)))*(e.s||1)/2);top=Math.min(top,e.y-hh);bot=Math.max(bot,e.y+hh);}
+  top=Math.max(0,top-20);
+  return `<div class="bd-prev"><svg viewBox="0 ${top} ${BW} ${Math.max(200,bot+20-top)}">${it.board.els.map(e=>bdEl(e,true)).join("")}</svg></div>`;
+}
+
+function openBoard(){
+  const it=curItem();if(!it)return;
+  if(B&&B.id===it.id){if(!B.drag&&!$("bd-type")){B.els=(it.board?.els||[]).map(e=>({...e}));bdDraw();}return;}
+  if(!it.sheet)bdMigrate(it);
+  const d=it.board||{},n=(d.els||[]).length;
+  B={id:it.id,els:(d.els||[]).map(e=>({...e})),h:d.h||1400,bg:d.bg||"lined",tool:n?"move":"text",c:"#2a1a08",sw:4,zoom:100,sel:null,undo:[],ruler:null,drag:null};
+  $("bd-title").value=it.title||"";$("bd-date").value=it.date||"";
+  $("board").classList.add("show");bdUi();bdDraw();$("bd-scroll").scrollTop=0;
+}
+// old written pages (text, photo links, test boards) move onto the sheet; the original fields are kept
+function bdMigrate(it){
+  const els=[];let y=40;
+  const text=String(it.content||"").trim();
+  if(text){const o={id:bdId(),t:"text",text,mw:920,c:"#2a1a08"};bdFit(o);o.x=40+o.w/2;o.y=y+o.h/2;els.push(o);y+=o.h+40;}
+  imageList(it.images).forEach((m,i)=>{els.push({id:bdId(),t:"img",src:imgUrl(m.u),w:420,h:320,x:260+(i%2)*470,y:y+180+Math.floor(i/2)*360,r:i%2?3:-3,s:1});});
+  const nf=imageList(it.images).length;if(nf)y+=Math.ceil(nf/2)*360+40;
+  const old=it.board?.els||[],off=els.length?y:0;
+  old.forEach(e=>els.push({...e,y:e.y+off}));
+  it.board={h:Math.max(1400,y+off+600),bg:it.board?.bg||"lined",els};it.sheet=true;
+  if(els.length)markDirty(curBook().id);
+  // photo links get their real proportions once loaded
+  els.filter(e=>e.t==="img").forEach(e=>bdSize(e.src).then(([w,h])=>{const t=B&&B.els.find(x=>x.id===e.id);if(t){t.h=t.w*h/w;bdSave();bdDraw();}}).catch(()=>{}));
+}
+function closeBoard(){
+  $("bd-type")?.blur();$("board").classList.remove("show");B=null;
+  dropIfEmpty();bookState.view="toc";bookState.itemId=null;renderBookView();
+}
+function bdMeta(k,v){const b=curBook(),it=curItem();if(!it)return;it[k]=v;markDirty(b.id);}
+function bdDeletePage(){const id=B.id;deleteItem(id);if(bookState.view==="toc"){B=null;$("board").classList.remove("show");}}
+function bdClear(){if(!B.els.length||!confirm("Remove everything on this page?"))return;bdSnap();B.els=[];B.sel=null;bdSave();bdDraw();bdUi();}
+function bdWrap(text,mw){
+  const out=[];
+  for(const para of String(text).split("\n")){
+    let l="";
+    for(const w of para.split(" ")){const t=l?l+" "+w:w;if(l&&bdMeasure(t,32)>mw){out.push(l);l=w;}else l=t;}
+    out.push(l);
+  }
+  return out;
+}
+function bdFit(o){const L=bdWrap(o.text,o.mw||920);o.w=Math.max(60,...L.map(l=>bdMeasure(l,32)))+10;o.h=L.length*40+4;}
+// type straight onto the sheet
+function bdType(p,e){
+  const k=$("bd-svg").clientWidth/BW,s=e?e.s||1:1;
+  const left=e?e.x-e.w*s/2:Math.min(Math.max(10,p[0]),BW-250),top=e?e.y-e.h*s/2:Math.floor(p[1]/40)*40+6;
+  const mw=e?e.mw||920:BW-left-20;
+  const ta=document.createElement("textarea");ta.id="bd-type";ta.value=e?e.text:"";
+  Object.assign(ta.style,{left:$("bd-svg").offsetLeft+left*k+"px",top:$("bd-svg").offsetTop+top*k+"px",width:(mw+12)*k*s+"px",fontSize:32*k*s+"px",lineHeight:40*k*s+"px",color:e?e.c:B.c});
+  const grow=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+4+"px";};
+  ta.oninput=grow;
+  ta.onblur=()=>{
+    const text=ta.value.replace(/\s+$/,"");ta.remove();
+    if(!B||(!text&&!e))return;
+    bdSnap();
+    if(!text)B.els=B.els.filter(x=>x.id!==e.id);
+    else if(e){const t=B.els.find(x=>x.id===e.id);if(!t)return;const x0=t.x-t.w*s/2,y0=t.y-t.h*s/2;t.text=text;t.mw=mw;bdFit(t);t.x=x0+t.w*s/2;t.y=y0+t.h*s/2;}
+    else{const o={id:bdId(),t:"text",text,mw,c:B.c,r:0,s:1};bdFit(o);o.x=left+o.w/2;o.y=top+o.h/2;B.els.push(o);}
+    B.sel=null;bdSave();bdDraw();bdUi();
+  };
+  $("bd-scroll").appendChild(ta);grow();ta.focus();
+}
+function bdSave(){
+  const book=curBook(),it=curItem();if(!B||!book||!it)return;
+  for(const e of B.els)B.h=Math.max(B.h,Math.ceil(e.y+e.h*(e.s||1)/2+500));
+  it.board={h:B.h,bg:B.bg,els:B.els};
+  if(B.els.length)delete it._new;
+  markDirty(book.id);
+}
+const bdSnap=()=>{B.undo.push(B.els.map(e=>({...e})));if(B.undo.length>40)B.undo.shift();};
+function bdUndo(){if(!B.undo.length)return;B.els=B.undo.pop();B.sel=null;bdSave();bdDraw();bdUi();}
+function bdSet(k,v){
+  B[k]=v;
+  const e=bdSel();if(e&&k==="c"&&(e.t==="path"||e.t==="text")){bdSnap();e.c=v;bdSave();}
+  if(k==="bg")bdSave();
+  bdDraw();bdUi();
+}
+const bdSel=()=>B.els.find(e=>e.id===B.sel);
+function bdTool(t){B.tool=t;if(t!=="move")B.sel=null;bdDraw();bdUi();}
+function bdRuler(){B.ruler=B.ruler?null:{x:BW/2,y:($("bd-scroll").scrollTop+220)*BW/$("bd-svg").clientWidth,r:0};if(B.ruler&&B.tool==="move")B.tool="pen";bdDraw();bdUi();}
+function bdAct(a){
+  const e=bdSel();if(!e)return;bdSnap();const i=B.els.indexOf(e);
+  if(a==="del"){B.els.splice(i,1);B.sel=null;}
+  if(a==="dup"){const n={...e,id:bdId(),x:e.x+30,y:e.y+30};B.els.push(n);B.sel=n.id;}
+  if(a==="front"){B.els.splice(i,1);B.els.push(e);}
+  if(a==="back"){B.els.splice(i,1);B.els.unshift(e);}
+  bdSave();bdDraw();bdUi();
+}
+function bdUi(){
+  const b=(on,fn,l)=>`<button class="${on?"on":""}" onclick="${fn}">${l}</button>`;
+  const tb=(k,l)=>b(B.tool===k,`bdTool('${k}')`,l);
+  $("bd-tools").innerHTML=tb("text","🔤 Write")+tb("move","✋ Move")+tb("pen","✒ Pen")+tb("mark","🖍 Marker")+tb("erase","⌫ Eraser")
+    +b(false,"bdAskImg()","🖼 Image")+b(false,"bdAskCard()","🛒 Product")+b(!!B.ruler,"bdRuler()","📏 Ruler")+b(false,"bdUndo()","↶ Undo")+b(false,"bdClear()","Clear page");
+  const e=bdSel();
+  const total=B.els.filter(x=>x.t==="card").reduce((a,x)=>a+(parseFloat(String(x.price||"").replace(/[^\d,.]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"").replace(",","."))||0),0);
+  $("bd-opts").innerHTML=`<input type="color" value="${B.c}" onchange="bdSet('c',this.value)" title="Color"><input type="range" min="2" max="24" value="${B.sw}" onchange="bdSet('sw',+this.value)" title="Thickness">`
+    +`<select onchange="bdSet('bg',this.value)">${[["plain","Plain"],["lined","Lined"],["grid","Grid"]].map(([k,l])=>`<option value="${k}" ${B.bg===k?"selected":""}>${l}</option>`).join("")}</select>`
+    +b(false,"bdSet('zoom',Math.max(100,B.zoom-50))","−")+b(false,"bdSet('zoom',Math.min(300,B.zoom+50))","+")
+    +(e?(e.t==="text"?b(false,"bdType(null,bdSel())","✎ Edit"):e.t==="card"?b(false,"bdAskCard(true)","✎ Edit")+(bdOk(e.link)?b(false,"window.open(bdSel().link,'_blank','noopener')","↗ Open link"):""):"")+b(false,"bdAct('dup')","⧉ Copy")+b(false,"bdAct('front')","▲ Front")+b(false,"bdAct('back')","▼ Back")+b(false,"bdAct('del')","🗑 Delete"):"")
+    +(total?`<span>Total: <b>R$ ${total.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})}</b></span>`:"");
+}
+function bdDraw(){
+  const svg=$("bd-svg");
+  svg.setAttribute("viewBox",`0 0 ${BW} ${B.h}`);svg.style.width=B.zoom+"%";svg.style.maxWidth=(B.zoom*9)+"px";
+  const line='fill="none" stroke="#c9b37c" stroke-width="1"';
+  let h=B.bg==="plain"?"":`<defs><pattern id="bd-bg" width="40" height="40" patternUnits="userSpaceOnUse"><path d="${B.bg==="grid"?"M40 0V40H0":"M0 40H40"}" ${line}/></pattern></defs><rect width="${BW}" height="${B.h}" fill="url(#bd-bg)"/>`;
+  h+=B.els.map(e=>bdEl(e)).join("");
+  const e=bdSel();
+  if(e){
+    const s=e.s||1,w=e.w*s,hh=e.h*s;
+    h+=`<g transform="translate(${e.x} ${e.y}) rotate(${e.r||0})"><rect x="${-w/2}" y="${-hh/2}" width="${w}" height="${hh}" fill="none" stroke="#8b2020" stroke-width="2" stroke-dasharray="8 6"/><line y1="${-hh/2}" y2="${-hh/2-45}" stroke="#8b2020" stroke-width="2"/><circle data-h="rot" cy="${-hh/2-45}" r="20" fill="#e8c878" stroke="#8b2020"/><g data-h="del"><circle data-h="del" cx="${w/2}" cy="${-hh/2}" r="22" fill="#2a1a08"/><text data-h="del" x="${w/2}" y="${-hh/2+10}" text-anchor="middle" font-size="30" fill="#f5e6c8">✕</text></g><circle data-h="size" cx="${w/2}" cy="${hh/2}" r="20" fill="#8b2020"/></g>`;
+  }
+  const R=B.ruler;
+  if(R){
+    let ticks="";for(let i=0;i<=70;i++){const x=-350+i*10,l=i%10?i%5?9:14:20;ticks+=`M${x} -35v${l}`;}
+    h+=`<g transform="translate(${R.x} ${R.y}) rotate(${R.r})"><rect data-h="ruler" x="-365" y="-35" width="730" height="70" rx="6" fill="#c8a050" fill-opacity=".55" stroke="#5a4010"/><path d="${ticks}" stroke="#2a1a08" pointer-events="none"/>${bdT(-30,22,Math.round((R.r%360+360)%360)+"°",26,"#2a1a08",'pointer-events="none"')}<circle data-h="rrot" cx="335" cy="5" r="22" fill="#8b2020"/></g>`;
+  }
+  svg.innerHTML=h;
+}
+
+// ── pointer ──
+function bdPt(ev){const r=$("bd-svg").getBoundingClientRect();return [(ev.clientX-r.left)*BW/r.width,(ev.clientY-r.top)*BW/r.width];}
+const bdAng=(a,p)=>Math.atan2(p[1]-a.y,p[0]-a.x)*180/Math.PI;
+const bdStick=a=>{const n=Math.round(a/15)*15;return Math.abs(a-n)<3?n:a;};
+function bdErase(ev){
+  const g=document.elementFromPoint(ev.clientX,ev.clientY)?.closest("g[data-id]");if(!g)return;
+  const i=B.els.findIndex(e=>e.id===g.dataset.id);if(i>=0){B.els.splice(i,1);bdDraw();}
+}
+function bdDown(ev){
+  if(!B||B.drag||ev.button>0)return;ev.preventDefault();
+  if($("bd-type"))return $("bd-type").blur();
+  const p=bdPt(ev),h=ev.target.dataset.h,e=bdSel(),R=B.ruler;
+  $("bd-svg").setPointerCapture(ev.pointerId);
+  if(h==="del")return bdAct("del");
+  if(B.tool==="text"&&!h){B.drag={k:"text",p,id:ev.target.closest("g[data-id]")?.dataset.id,x:ev.clientX,y:ev.clientY};return;}
+  if(h==="ruler")B.drag={k:"ruler",dx:p[0]-R.x,dy:p[1]-R.y};
+  else if(h==="rrot")B.drag={k:"rrot"};
+  else if(h&&e){bdSnap();B.drag={k:h,d:Math.hypot(p[0]-e.x,p[1]-e.y),s:e.s||1};}
+  else if(B.tool==="pen"||B.tool==="mark"){
+    bdSnap();
+    let snap=null;
+    if(R){const a=R.r*Math.PI/180,u=[Math.cos(a),Math.sin(a)],dx=p[0]-R.x,dy=p[1]-R.y,along=dx*u[0]+dy*u[1],off=-dx*u[1]+dy*u[0];
+      if(Math.abs(along)<400&&Math.abs(off)<80){const o=off<0?-38:38;snap=q=>{const t=(q[0]-R.x)*u[0]+(q[1]-R.y)*u[1];return [R.x+t*u[0]-o*u[1],R.y+t*u[1]+o*u[0]];};}}
+    B.drag={k:"draw",snap,pts:[snap?snap(p):p]};
+  }else if(B.tool==="erase"){bdSnap();B.drag={k:"erase"};bdErase(ev);}
+  else{
+    const g=ev.target.closest("g[data-id]");
+    B.sel=g?g.dataset.id:null;
+    const t=bdSel();
+    if(t){bdSnap();B.drag={k:"move",dx:p[0]-t.x,dy:p[1]-t.y};}
+    else B.drag={k:"pan",y:ev.clientY,x:ev.clientX};
+    bdDraw();bdUi();
+  }
+}
+function bdMove(ev){
+  const d=B&&B.drag;if(!d)return;
+  const p=bdPt(ev),e=bdSel(),R=B.ruler;
+  if(d.k==="draw"){
+    const q=d.snap?d.snap(p):p;
+    if(d.snap)d.pts[1]=q;else d.pts.push(q);
+    let live=$("bd-svg").querySelector("#bd-live");
+    if(!live){live=document.createElementNS("http://www.w3.org/2000/svg","polyline");live.id="bd-live";const m=B.tool==="mark";
+      Object.entries({fill:"none",stroke:B.c,"stroke-width":m?B.sw*5:B.sw,opacity:m?.35:1,"stroke-linecap":"round","stroke-linejoin":"round"}).forEach(a=>live.setAttribute(...a));$("bd-svg").appendChild(live);}
+    live.setAttribute("points",d.pts.join(" "));return;
+  }
+  if(d.k==="pan"){const s=$("bd-scroll");s.scrollLeft-=ev.clientX-d.x;s.scrollTop-=ev.clientY-d.y;d.x=ev.clientX;d.y=ev.clientY;return;}
+  if(d.k==="erase")return bdErase(ev);
+  if(d.k==="text"){if(Math.hypot(ev.clientX-d.x,ev.clientY-d.y)>10)B.drag={k:"pan",x:ev.clientX,y:ev.clientY};return;}
+  d.moved=true;
+  if(d.k==="ruler"){R.x=p[0]-d.dx;R.y=p[1]-d.dy;}
+  else if(d.k==="rrot")R.r=bdStick(bdAng(R,p));
+  else if(!e)return;
+  else if(d.k==="move"){e.x=p[0]-d.dx;e.y=p[1]-d.dy;}
+  else if(d.k==="rot")e.r=bdStick(bdAng(e,p)+90);
+  else if(d.k==="size")e.s=Math.max(.15,Math.min(8,d.s*Math.hypot(p[0]-e.x,p[1]-e.y)/(d.d||1)));
+  bdDraw();
+}
+function bdUp(){
+  const d=B&&B.drag;if(!d)return;B.drag=null;
+  if(d.k==="text"){const e=B.els.find(x=>x.id===d.id&&x.t==="text");bdType(d.p,e);return;}
+  if(d.k==="draw"){
+    const pts=d.pts.length>1?d.pts:[d.pts[0],[d.pts[0][0]+.1,d.pts[0][1]]];
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0,m=B.tool==="mark";
+    B.els.push({id:bdId(),t:"path",x:x0+w/2,y:y0+h/2,w,h,c:B.c,sw:m?B.sw*5:B.sw,o:m?.35:1,pts:pts.map(p=>[Math.round((p[0]-x0)*10)/10,Math.round((p[1]-y0)*10)/10])});
+    bdSave();bdDraw();
+  }else if(d.k==="erase")bdSave();
+  else if(["move","rot","size"].includes(d.k)){if(d.moved)bdSave();else B.undo.pop();}
+}
+["pointerdown","pointermove","pointerup","pointercancel"].forEach((n,i)=>$("bd-svg").addEventListener(n,[bdDown,bdMove,bdUp,bdUp][i]));
+
+// ── adding things ──
+function bdPlace(e){
+  const svg=$("bd-svg"),sc=$("bd-scroll");
+  const y=(sc.scrollTop+sc.clientHeight/2)*BW/svg.clientWidth;
+  bdSnap();const n={id:bdId(),x:BW/2,y:Math.min(y,B.h-100),r:0,s:1,...e};
+  B.els.push(n);B.sel=n.id;B.tool="move";bdSave();bdDraw();bdUi();
+}
+function bdModal(title,fields,ok,label){
+  $("bd-mt").textContent=title;$("bd-mf").innerHTML=fields;$("bd-ok").textContent=label||"Add";
+  $("bd-ok").onclick=async()=>{try{await ok();bdModalClose();}catch(err){toast(err.message||"Could not load image.");}};
+  $("bd-modal").classList.add("show");
+}
+function bdModalClose(){$("bd-modal").classList.remove("show");}
+// shrinks any picture so it fits in storage
+function bdShrink(file){
+  return new Promise((ok,no)=>{
+    const u=URL.createObjectURL(file),i=new Image();
+    i.onload=()=>{const k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
+      const g=c.getContext("2d");g.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);
+      let d=c.toDataURL("image/webp",.75);
+      if(!d.startsWith("data:image/webp")){g.globalCompositeOperation="destination-over";g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);d=c.toDataURL("image/jpeg",.75);}
+      ok(d);};
+    i.onerror=()=>{URL.revokeObjectURL(u);no(new Error("Could not read that file."));};
+    i.src=u;
+  });
+}
+const bdSize=src=>new Promise((ok,no)=>{const i=new Image();i.referrerPolicy="no-referrer";i.onload=()=>ok([i.naturalWidth,i.naturalHeight]);i.onerror=()=>no(new Error("That link is not a direct image."));i.src=src;});
+async function bdAddImg(src){const [w,h]=await bdSize(src);bdPlace({t:"img",src,w:400,h:400*h/w});}
+const bdPicFields=(v="")=>`<input id="bd-url" placeholder="Image link" value="${esc(v)}"><label>or choose a file<input id="bd-pick" type="file" accept="image/*"></label>`;
+async function bdPic(){const f=$("bd-pick").files[0],u=$("bd-url").value.trim();if(f)return bdShrink(f);return u.startsWith("data:")?u:u?imgUrl(u):"";}
+function bdAskImg(){bdModal("Add image",bdPicFields(),async()=>{const s=await bdPic();if(!bdOk(s))throw new Error("Add a link or a file.");await bdAddImg(s);});}
+function bdAskCard(edit){
+  const e=edit?bdSel():null,v=k=>esc(e&&e[k]||"");
+  bdModal(e?"Edit product":"Add product",`<input id="bd-name" placeholder="Name" value="${v("name")}"><input id="bd-price" inputmode="decimal" placeholder="Price (e.g. 129,90)" value="${v("price")}"><input id="bd-link" placeholder="Product link" value="${v("link")}">`+bdPicFields(e&&e.src||""),async()=>{
+    let link=$("bd-link").value.trim();if(link&&!/^https?:\/\//i.test(link))link="https://"+link;
+    const o={name:$("bd-name").value.trim(),price:$("bd-price").value.replace(/R\$/i,"").trim(),link,src:await bdPic()};
+    if(e){bdSnap();Object.assign(e,o);bdSave();bdDraw();bdUi();}else bdPlace({t:"card",w:460,h:150,...o});
+  },e?"Save":"Add");
+}
+// paste a picture straight onto the board
+document.addEventListener("paste",async ev=>{
+  if(!B||$("bd-modal").classList.contains("show"))return;
+  const f=[...ev.clipboardData.files].find(f=>f.type.startsWith("image/"));
+  if(f){ev.preventDefault();try{await bdAddImg(await bdShrink(f));}catch(err){toast(err.message);}}
+});
+// keyboard: keeps the library shortcuts out while the board is open
+document.addEventListener("keydown",ev=>{
+  if(!B)return;ev.stopImmediatePropagation();
+  const modal=$("bd-modal").classList.contains("show");
+  if(ev.key==="Escape")return modal?bdModalClose():closeBoard();
+  if(modal||ev.target.closest("input,textarea,select"))return;
+  if(ev.key==="Delete"||ev.key==="Backspace"){ev.preventDefault();bdAct("del");}
+  else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="z"){ev.preventDefault();bdUndo();}
+},true);
+
+// ═══════════════════════════════════════════
+//  STICKERS — images over a written page, tied to the nearest paragraph
+//  item.stickers = [{id,src,a:block,dc:columns after it,fx,dy,fw,r}]
+// ═══════════════════════════════════════════
+let stkSel=null;
+function stkGeo(){
+  const F=flowInfo,flow=$("rd-flow");if(!F||!flow)return null;
+  const o=flow.getBoundingClientRect(),step=F.colW+F.gap;
+  const blocks=[...flow.children].filter(c=>!c.classList.contains("stk")).map(c=>{const r=c.getClientRects()[0]||c.getBoundingClientRect();return {col:Math.max(0,Math.round((r.left-o.left)/step)),y:r.top-o.top};});
+  return {F,flow,o,step,blocks};
+}
+function stkDraw(){
+  const it=curItem(),b=curBook();if(!it||!b||b.type==="scrapbook")return;
+  // images from the earlier test boards become stickers, once
+  if(!it.stickers&&it.board?.els){const m=it.board.els.filter(e=>(e.t==="img"||e.t==="card")&&e.src);if(m.length){it.stickers=m.map((e,i)=>({id:bdId(),src:e.src,a:0,dc:0,fx:.55,dy:60+i*130,fw:.35,r:e.r||0}));markDirty(b.id);}}
+  const g=stkGeo();if(!g||!g.blocks.length)return;
+  g.flow.querySelectorAll(".stk").forEach(n=>n.remove());
+  for(const k of it.stickers||[]){
+    const a=g.blocks[Math.min(k.a,g.blocks.length-1)],col=Math.min(a.col+k.dc,g.F.spreads*g.F.c-1),w=k.fw*g.F.colW;
+    const d=document.createElement("div");d.className="stk"+(stkSel===k.id?" on":"");d.dataset.id=k.id;
+    d.style.cssText=`left:${col*g.step+Math.min(k.fx*g.F.colW,g.F.colW-w)}px;top:${Math.max(0,Math.min(a.y+k.dy,g.F.ph-40))}px;width:${w}px;transform:rotate(${k.r}deg)`;
+    d.innerHTML=`<img src="${esc(k.src)}" referrerpolicy="no-referrer" draggable="false" style="max-height:${g.F.ph}px;object-fit:contain"><b data-h="del" style="top:-13px;right:-13px">✕</b><b data-h="size" style="bottom:-13px;right:-13px">⤡</b><b data-h="rot" style="top:-13px;left:-13px">⟳</b>`;
+    g.flow.appendChild(d);
+  }
+}
+// turns a screen position (inside the current spread) into paragraph + offset
+function stkAnchor(k,left,top){
+  const g=stkGeo(),first=bookState.page*g.F.c;
+  const col=Math.max(first,Math.min(first+g.F.c-1,Math.floor((left+k.fw*g.F.colW/2)/g.step)));
+  let a=g.blocks.length-1;
+  for(let i=0;i<g.blocks.length;i++){const q=g.blocks[i];if(q.col===col&&(g.blocks[a].col!==col||Math.abs(q.y-top)<Math.abs(g.blocks[a].y-top)))a=i;}
+  k.a=a;k.dc=col-g.blocks[a].col;k.fx=Math.max(0,Math.min(1-k.fw,(left-col*g.step)/g.F.colW));k.dy=Math.max(0,top)-g.blocks[a].y;
+}
+const stkSave=()=>{markDirty(curBook().id);stkDraw();};
+function stkAdd(){
+  bdModal("Add sticker",bdPicFields(),async()=>{
+    const src=await bdPic();if(!bdOk(src))throw new Error("Add a link or a file.");
+    await bdSize(src);
+    const it=curItem(),g=stkGeo(),k={id:bdId(),src,fw:.35,r:-4};
+    stkAnchor(k,bookState.page*g.F.c*g.step+g.F.colW*.3,g.F.ph*.35);
+    (it.stickers=it.stickers||[]).push(k);stkSel=k.id;stkSave();
+  });
+}
+(()=>{
+  const sp=$("spread");let d=null;
+  sp.addEventListener("touchstart",e=>{if(e.target.closest(".stk"))e.stopPropagation();},{capture:true,passive:true});
+  sp.addEventListener("pointerdown",e=>{
+    const el=e.target.closest("#rd-flow .stk");
+    if(!el){if(stkSel){stkSel=null;stkDraw();}return;}
+    e.preventDefault();
+    const it=curItem(),k=it.stickers.find(x=>x.id===el.dataset.id),h=e.target.dataset.h;
+    if(h==="del"){it.stickers=it.stickers.filter(x=>x!==k);stkSel=null;return stkSave();}
+    stkSel=k.id;document.querySelectorAll(".stk").forEach(n=>n.classList.toggle("on",n===el));
+    const r=el.getBoundingClientRect();
+    d={k,el,h,x:e.clientX,y:e.clientY,l:el.offsetLeft,t:el.offsetTop,cx:r.left+r.width/2,cy:r.top+r.height/2,fw:k.fw,moved:false};
+    sp.setPointerCapture(e.pointerId);
+  });
+  sp.addEventListener("pointermove",e=>{
+    if(!d)return;d.moved=true;
+    if(d.h==="size"){d.k.fw=Math.max(.08,Math.min(1,d.fw*Math.hypot(e.clientX-d.cx,e.clientY-d.cy)/(Math.hypot(d.x-d.cx,d.y-d.cy)||1)));d.el.style.width=d.k.fw*flowInfo.colW+"px";}
+    else if(d.h==="rot"){d.k.r=bdStick(Math.atan2(e.clientY-d.cy,e.clientX-d.cx)*180/Math.PI+135);d.el.style.transform=`rotate(${d.k.r}deg)`;}
+    else{d.el.style.left=d.l+e.clientX-d.x+"px";d.el.style.top=d.t+e.clientY-d.y+"px";}
+  });
+  const up=()=>{if(!d)return;if(d.moved){if(!d.h)stkAnchor(d.k,d.el.offsetLeft,d.el.offsetTop);stkSave();}d=null;};
+  sp.addEventListener("pointerup",up);sp.addEventListener("pointercancel",up);
+})();
 
 // ═══════════════════════════════════════════
 //  INSTALLABLE APP (PWA) — manifest + icons live inside this file
